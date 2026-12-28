@@ -49,7 +49,8 @@ export interface DatabaseSchema {
   };
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const DATA_DIR = IS_SERVERLESS ? '/tmp' : path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'sunsun-store.json');
 
 const SEED_STORE_INFO: StoreInfo = {
@@ -585,9 +586,9 @@ function ensureDir(): void {
 
 export function loadDb(): DatabaseSchema {
   if (cachedDb) return cachedDb;
-  ensureDir();
-  if (fs.existsSync(DB_FILE)) {
-    try {
+  try {
+    ensureDir();
+    if (fs.existsSync(DB_FILE)) {
       const raw = fs.readFileSync(DB_FILE, 'utf8');
       const parsed = JSON.parse(raw) as DatabaseSchema;
       if (parsed && Array.isArray(parsed.products) && Array.isArray(parsed.users)) {
@@ -597,9 +598,9 @@ export function loadDb(): DatabaseSchema {
         cachedDb = parsed;
         return cachedDb;
       }
-    } catch (err) {
-      console.error('Failed to read DB file, recreating:', err);
     }
+  } catch (err) {
+    console.warn('Could not read DB file, using fresh seed:', err);
   }
   cachedDb = createSeedDatabase();
   saveDb(cachedDb);
@@ -607,12 +608,16 @@ export function loadDb(): DatabaseSchema {
 }
 
 export function saveDb(db: DatabaseSchema): void {
-  ensureDir();
   db.meta.updatedAt = new Date().toISOString();
-  const tmpFile = `${DB_FILE}.tmp.${process.pid}.${Date.now()}`;
-  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf8');
-  fs.renameSync(tmpFile, DB_FILE);
   cachedDb = db;
+  try {
+    ensureDir();
+    const tmpFile = `${DB_FILE}.tmp.${process.pid}.${Date.now()}`;
+    fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf8');
+    fs.renameSync(tmpFile, DB_FILE);
+  } catch (err) {
+    console.warn('Persistent write unavailable (keeping in-memory state):', err);
+  }
 }
 
 export function sanitizeUser(user: StoredUser): PublicUser {

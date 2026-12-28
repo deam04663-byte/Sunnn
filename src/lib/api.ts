@@ -30,12 +30,12 @@ export async function apiRequest<T>(
   });
 
   if (!res.ok) {
-    let message = 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์';
+    let message = `เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์ (${res.status})`;
     try {
       const data = (await res.json()) as { error?: string };
       if (data?.error) message = data.error;
     } catch {
-      // ignore json parse failure
+      // ignore json parse failure (e.g., 404/500 HTML response)
     }
     throw new ApiError(message, res.status);
   }
